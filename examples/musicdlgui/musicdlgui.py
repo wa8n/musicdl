@@ -28,21 +28,23 @@ class MusicdlGUI(QWidget):
         self.setFixedSize(900, 480)
         self.initialize()
         # search sources
-        self.src_names = ['QQMusicClient', 'KuwoMusicClient', 'MiguMusicClient', 'QianqianMusicClient', 'KugouMusicClient', 'NeteaseMusicClient']
+        self.src_names = ['GDStudioMusicClient','QQMusicClient', 'KuwoMusicClient', 'MiguMusicClient', 'QianqianMusicClient', 'KugouMusicClient', 'NeteaseMusicClient']
         self.label_src = QLabel('Search Engine:')
         self.check_boxes = []
         for src in self.src_names:
             cb = QCheckBox(src, self)
-            cb.setCheckState(QtCore.Qt.Checked)
+            #cb.setCheckState(QtCore.Qt.Checked)
+            if 'Kuwo' in src or 'Migu' in src:
+                cb.setCheckState(QtCore.Qt.Checked)
             self.check_boxes.append(cb)
         # input boxes
         self.label_keyword = QLabel('Keywords:')
-        self.lineedit_keyword = QLineEdit('尾戒')
+        self.lineedit_keyword = QLineEdit('')
         self.button_keyword = QPushButton('Search')
         # search results table
         self.results_table = QTableWidget()
-        self.results_table.setColumnCount(7)
-        self.results_table.setHorizontalHeaderLabels(['ID', 'Singers', 'Songname', 'Filesize', 'Duration', 'Album', 'Source'])
+        self.results_table.setColumnCount(8)
+        self.results_table.setHorizontalHeaderLabels(['ID', 'Singers', 'Songname', 'Ext', 'Filesize', 'Duration', 'Album', 'Source'])
         self.results_table.horizontalHeader().setStyleSheet("QHeaderView::section{background:skyblue;color:black;}")
         self.results_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.results_table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -83,19 +85,24 @@ class MusicdlGUI(QWidget):
     def download(self):
         self.selected_music_idx = str(self.results_table.selectedItems()[0].row())
         song_info = self.music_records.get(self.selected_music_idx)
+        download_music_file_path = ''
         with requests.get(song_info['download_url'], headers=self.music_client.music_clients[song_info['source']].default_download_headers, stream=True, verify=False) as resp:
             if resp.status_code == 200:
                 total_size, chunk_size, download_size = int(resp.headers['content-length']), 1024, 0
                 touchdir(song_info['work_dir'])
-                download_music_file_path = sanitize_filepath(os.path.join(song_info['work_dir'], song_info['song_name']+'.'+song_info['ext']))
+                download_music_file_path = sanitize_filepath(os.path.join(song_info['work_dir'], song_info['singers']+'-'+song_info['song_name']+'.'+song_info['ext']))
                 with open(download_music_file_path, 'wb') as fp:
                     for chunk in resp.iter_content(chunk_size=chunk_size):
                         if not chunk: continue
                         fp.write(chunk)
                         download_size += len(chunk)
                         self.bar_download.setValue(int(download_size / total_size * 100))
-        QMessageBox().information(self, 'Successful Downloads', f"Finish downloading {song_info['song_name']} by {song_info['singers']}, see {download_music_file_path}")
-        self.bar_download.setValue(0)
+            else:
+                QMessageBox().critical(self, 'Download failed', f"response with status code: {resp.status_code}.") 
+        if download_music_file_path != "":
+            QMessageBox().information(self, 'Successful Downloads', f"Finish downloading {song_info['song_name']} by {song_info['singers']}, see {download_music_file_path}")
+            self.bar_download.setValue(0)
+            
     '''search'''
     def search(self):
         self.initialize()
@@ -116,7 +123,7 @@ class MusicdlGUI(QWidget):
         self.results_table.setRowCount(count)
         for _, (_, per_source_search_results) in enumerate(self.search_results.items()):
             for _, per_source_search_result in enumerate(per_source_search_results):
-                for column, item in enumerate([str(row), per_source_search_result['singers'], per_source_search_result['song_name'], per_source_search_result['file_size'], per_source_search_result['duration'], per_source_search_result['album'], per_source_search_result['source']]):
+                for column, item in enumerate([str(row), per_source_search_result['singers'], per_source_search_result['song_name'], per_source_search_result['ext'], per_source_search_result['file_size'], per_source_search_result['duration'], per_source_search_result['album'], per_source_search_result['source']]):
                     self.results_table.setItem(row, column, QTableWidgetItem(item))
                     self.results_table.item(row, column).setTextAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
                 self.music_records.update({str(row): per_source_search_result})
